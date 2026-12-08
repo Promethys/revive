@@ -47,7 +47,9 @@ composer require promethys/revive
 php artisan revive:install
 ```
 
-> **Requirements:** PHP 8.2+, Laravel 11+, Filament v5
+> **Requirements:** PHP 8.2+, Laravel 12+, Filament v5
+>
+> Still on Laravel 11? Use 3.1.x: `composer require promethys/revive:~3.1.0`
 
 > ℹ️ Re-running `revive:install` is safe: it won't duplicate the migrations. This
 > relies on `spatie/laravel-package-tools` **≥ 1.93.1** (required by this package).
@@ -87,7 +89,7 @@ php artisan migrate
 If you're currently using V2 and want to upgrade to V3 for Filament v5:
 
 ```bash
-# 1. Ensure you have PHP 8.2+, Laravel 11+, and Filament v5
+# 1. Ensure you have PHP 8.2+, Laravel 12+, and Filament v5
 
 # 2. Update your composer constraint
 composer require promethys/revive:^3.0
