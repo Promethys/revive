@@ -48,6 +48,7 @@ php artisan revive:install
 ```
 
 > **Requirements:** PHP 8.2+, Laravel 12+, Filament v5
+> Still on Laravel 11? Use 3.1.x: `composer require promethys/revive:~3.1.0`
 
 > ℹ️ Re-running `revive:install` is safe: it won't duplicate the migrations. This
 > relies on `spatie/laravel-package-tools` **≥ 1.93.1** (required by this package).
