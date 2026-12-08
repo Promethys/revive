@@ -75,9 +75,9 @@ final class RevivePlugin implements Plugin
             }
 
             // Get the plugin instance directly from the current panel
-            if ($currentPanel->hasPlugin(app(static::class)->getId())) {
+            if ($currentPanel->hasPlugin(app(self::class)->getId())) {
                 /** @phpstan-ignore return.type (`static` is RevivePlugin, extends Plugin. False positive) */
-                return $currentPanel->getPlugin(app(static::class)->getId());
+                return $currentPanel->getPlugin(app(self::class)->getId());
             }
 
             return null;
@@ -91,7 +91,7 @@ final class RevivePlugin implements Plugin
      */
     public static function isAvailable(): bool
     {
-        return static::get() !== null;
+        return self::get() !== null;
     }
 
     /**
