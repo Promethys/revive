@@ -28,6 +28,7 @@ trait InteractsWithPanel
     {
         $plugin ??= RevivePlugin::make();
         $panel = Panel::make()
+            ->id('admin')
             ->default()
             ->plugins([
                 $plugin,

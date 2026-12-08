@@ -159,6 +159,7 @@ class RecycleBinTest extends TestCase
     public function test_it_resolves_the_current_tenant()
     {
         $this->registerPanel(Panel::make()
+            ->id('admin')
             ->default()
             ->tenant(Team::class)
             ->plugins([
