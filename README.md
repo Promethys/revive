@@ -138,7 +138,7 @@ use Promethys\Revive\RevivePlugin;
 
 $panel->plugins([
     RevivePlugin::make()
-        ->authorize(auth()->user()->isAdmin()) // Accepts a boolean or Closure to control access
+        ->authorize(fn () => auth()->user()?->isAdmin() ?? false) // Accepts a boolean or Closure to control access
         ->navigationGroup('Settings') // Group the page under a custom sidebar section
         ->navigationIcon('heroicon-o-archive-box-arrow-down')
         ->activeNavigationIcon('heroicon-o-archive-box-arrow-down')
@@ -148,6 +148,10 @@ $panel->plugins([
         ->slug('custom-slug')
 ]);
 ```
+
+> ℹ️ The `authorize()` check runs when the page loads and again on every request of the
+> recycle bin table (actions included). A user whose access is revoked gets a 403, even
+> from a tab that was already open.
 
 ### User and Multi-Tenancy Configuration
 
@@ -509,6 +513,17 @@ Instead, you can render the Livewire component directly in a Blade view:
     'user' => auth()->user(),
 ])
 ```
+
+> ℹ️ These parameters are locked: they are set once when the component mounts and can't
+> be changed from the browser. Scoping fails closed:
+> - With user scoping on and no user resolved (guest), the table is empty.
+> - With tenant scoping on, a panel with tenancy but no current tenant shows an empty table. On panels without tenancy, no tenant filter is applied.
+>
+> When the component is rendered inside a panel that registers the plugin, its `authorize()` check also applies to every request of the table.
+
+> ⚠️ Any user who can open a view rendering the component with `'showAllRecords' => true`
+> sees, restores and force-deletes **every** record. Protect that route with your own
+> auth middleware or gate.
 
 This is ideal if:
 - You don't want to clutter your navigation

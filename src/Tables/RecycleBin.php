@@ -27,8 +27,10 @@ use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Promethys\Revive\Models\RecycleBinItem;
+use Promethys\Revive\RevivePlugin;
 
 class RecycleBin extends Component implements HasActions, HasSchemas, HasTable
 {
@@ -40,34 +42,51 @@ class RecycleBin extends Component implements HasActions, HasSchemas, HasTable
      * User to scope the recycle bin to
      * If null, uses the current authenticated user
      */
+    #[Locked]
     public $user = null;
 
     /**
      * Tenant to scope the recycle bin to
      * If null, uses the current tenant (if multi-tenancy is enabled)
      */
+    #[Locked]
     public $tenant = null;
 
     /**
      * Specific models to include in the recycle bin
      * If null, includes all Recyclable models
      */
+    #[Locked]
     public array $models = [];
 
     /**
      * Whether to show all records (admin mode) or scope to user/tenant
      */
+    #[Locked]
     public bool $showAllRecords = false;
 
     /**
      * Whether to enable user-based filtering
      */
+    #[Locked]
     public bool $enableUserScoping = true;
 
     /**
      * Whether to enable tenant-based filtering
      */
+    #[Locked]
     public bool $enableTenantScoping = true;
+
+    public function boot(): void
+    {
+        try {
+            $plugin = RevivePlugin::get();
+        } catch (\Throwable $e) {
+            $plugin = null;
+        }
+
+        abort_if($plugin && ! $plugin->isAuthorized(), 403);
+    }
 
     public function mount(
         $user = null,
@@ -125,15 +144,21 @@ class RecycleBin extends Component implements HasActions, HasSchemas, HasTable
         }
 
         // Apply user scoping
-        if (! $this->showAllRecords && $this->enableUserScoping && $this->user) {
-            $userId = is_object($this->user) ? $this->user->getKey() : $this->user;
-            $query->where('deleted_by', $userId);
+        if (! $this->showAllRecords && $this->enableUserScoping) {
+            if ($this->user) {
+                $userId = is_object($this->user) ? $this->user->getKey() : $this->user;
+                $query->where('deleted_by', $userId);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         }
 
         // Apply tenant scoping
         if (! $this->showAllRecords && $this->enableTenantScoping && $this->tenant) {
             $tenantId = is_object($this->tenant) ? $this->tenant->getKey() : $this->tenant;
             $query->where('tenant_id', $tenantId);
+        } elseif (! $this->showAllRecords && $this->enableTenantScoping && function_exists('filament') && filament()->getCurrentPanel()?->hasTenancy()) {
+            $query->whereRaw('1 = 0');
         }
 
         return $query;

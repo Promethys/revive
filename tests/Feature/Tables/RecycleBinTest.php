@@ -31,11 +31,24 @@ class RecycleBinTest extends TestCase
 
     public function test_it_lists_trashed_records()
     {
-        $this->seedWithDeletedUsers(5);
+        $user = UserFactory::new()->create();
+
+        $this->actingAs($user);
+
+        $this->seedWithDeletedUserPosts($user, 5);
 
         Livewire::test(RecycleBin::class)
             ->loadTable()
             ->assertCountTableRecords(5);
+    }
+
+    public function test_a_guest_sees_no_records_when_user_scoping_is_enabled()
+    {
+        $this->seedWithDeletedUsers(5);
+
+        Livewire::test(RecycleBin::class)
+            ->loadTable()
+            ->assertCountTableRecords(0);
     }
 
     public function test_it_shows_an_empty_state_when_there_are_no_records()
