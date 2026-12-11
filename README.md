@@ -409,7 +409,7 @@ php artisan revive:discover-soft-deleted --dry-run
 ```bash
 php artisan revive:discover-soft-deleted --with-scope
 ```
-This option attempts to determine who deleted each record and includes tenant information.
+This option stores `deleted_by` and `tenant_id` on each discovered item, using the model's `getDeletedByUser()` and `getTenantId()` methods (the same ones used at deletion time, see [Custom User and Tenant Detection](#custom-user-and-tenant-detection)). Without it, both stay empty, so the discovered items don't appear in user- or tenant-scoped recycle bins. No user is logged in on the command line, so `deleted_by` is only filled when the model has a `deleted_by` or `user_id` attribute, or overrides `getDeletedByUser()`.
 
 **Discover records for a specific model:**
 ```bash
@@ -427,6 +427,16 @@ configuration (see [Model namespaces](#model-namespaces)). On the command line n
 panel is "current", so Revive uses your **default** panel unless you pass `--panel`.
 If your recyclable models live outside `App\Models` and aren't being discovered,
 make sure the panel you target is the one configured with `->modelsNamespace(...)`.
+
+**Show a detailed breakdown per model:**
+```bash
+php artisan revive:discover-soft-deleted -v
+```
+The summary then lists each model with its counts, or the error if it failed:
+```
+📊 Detailed breakdown:
+   • Post: 2 discovered, 1 already tracked
+```
 
 **Combine options:**
 ```bash
@@ -458,13 +468,14 @@ Discovering soft-deleted records...
 🔍 User/tenant scoping information was included
 
 ✨ Discovery completed:
-   • 29 total soft-deleted records scanned
+   • 29 total soft-deleted records found
    • 22 new records discovered and added to recycle bin
 ```
 
 > **💡 Tips:** 
 > - Run the command with `--dry-run` first to preview what will be discovered, especially on production systems with large amounts of existing data.
 > - Use `--with-scope` when upgrading from V1 to V2 to include user/tenant information for existing records.
+> - If a model fails to process, the command prints the error, continues with the other models, and exits with a non-zero code, so scripts and CI can detect a partial backfill.
 > - For large systems with extensive output, consider redirecting the command output to a file: `php artisan revive:discover-soft-deleted > discovery-results.txt`
 
 ---

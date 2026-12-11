@@ -11,6 +11,7 @@ use Promethys\Revive\Tests\Traits\InteractsWithPanel;
 use Workbench\App\Models\Post;
 use Workbench\App\Models\User;
 use Workbench\Database\Factories\PostFactory;
+use Workbench\Database\Factories\TeamFactory;
 use Workbench\Database\Factories\UserFactory;
 
 class DiscoverSoftDeletedRecordsTest extends TestCase
@@ -20,7 +21,7 @@ class DiscoverSoftDeletedRecordsTest extends TestCase
     // Point the command's model discovery at the workbench models. The namespace
     // is resolved to its directory via Composer's PSR-4 map (Workbench\App\ ->
     // workbench/app), so no app path override is needed.
-    protected function discoverWorkbenchModels(string $namespace = 'Workbench\\App\\Models\\'): void
+    protected function discoverWorkbenchModels(string | array $namespace = 'Workbench\\App\\Models\\'): void
     {
         $this->registerPanelWithPlugin(
             RevivePlugin::make()->modelsNamespace($namespace)
@@ -145,15 +146,120 @@ class DiscoverSoftDeletedRecordsTest extends TestCase
             ->run();
     }
 
-    public function test_with_scope_option_reports_scoping_information()
+    public function test_with_scope_option_stores_deleted_by_and_tenant_id()
+    {
+        $this->discoverWorkbenchModels();
+
+        $author = UserFactory::new()->create();
+        $team = TeamFactory::new()->create();
+        $post = PostFactory::new()->create(['user_id' => $author->id]);
+        $member = UserFactory::new()->create(['team_id' => $team->id]);
+        $this->softDeleteWithoutTracking(collect([$post, $member]));
+
+        $this->artisan('revive:discover-soft-deleted', ['--with-scope' => true])
+            ->expectsOutputToContain('scoping information was')
+            ->assertSuccessful()
+            ->run();
+
+        $this->assertDatabaseHas('recycle_bin_items', [
+            'model_type' => Post::class,
+            'model_id' => $post->id,
+            'deleted_by' => $author->id,
+            'tenant_id' => null,
+        ]);
+        $this->assertDatabaseHas('recycle_bin_items', [
+            'model_type' => User::class,
+            'model_id' => $member->id,
+            'deleted_by' => null,
+            'tenant_id' => $team->id,
+        ]);
+    }
+
+    public function test_without_scope_option_deleted_by_and_tenant_id_stay_null()
+    {
+        $this->discoverWorkbenchModels();
+
+        $author = UserFactory::new()->create();
+        $team = TeamFactory::new()->create();
+        $post = PostFactory::new()->create(['user_id' => $author->id]);
+        $member = UserFactory::new()->create(['team_id' => $team->id]);
+        $this->softDeleteWithoutTracking(collect([$post, $member]));
+
+        $this->artisan('revive:discover-soft-deleted')->assertSuccessful()->run();
+
+        $this->assertDatabaseCount('recycle_bin_items', 2);
+        $this->assertSame(2, RecycleBinItem::whereNull('deleted_by')->whereNull('tenant_id')->count());
+    }
+
+    public function test_dry_run_with_scope_writes_nothing()
     {
         $this->discoverWorkbenchModels();
 
         $this->softDeleteWithoutTracking(PostFactory::new()->times(2)->create());
 
-        $this->artisan('revive:discover-soft-deleted', ['--with-scope' => true])
-            ->expectsOutputToContain('scoping information was')
+        $this->artisan('revive:discover-soft-deleted', ['--dry-run' => true, '--with-scope' => true])
+            ->expectsOutputToContain('scoping information was analyzed')
             ->assertSuccessful()
+            ->run();
+
+        $this->assertDatabaseCount('recycle_bin_items', 0);
+    }
+
+    // --- Failures and exit code ---
+
+    public function test_a_failing_model_does_not_stop_the_others_and_the_command_fails()
+    {
+        // Widget has no table, so querying it throws.
+        $this->discoverWorkbenchModels(['Workbench\\App\\Domain\\Models\\', 'Workbench\\App\\Models\\']);
+
+        $this->softDeleteWithoutTracking(PostFactory::new()->times(2)->create());
+
+        $this->artisan('revive:discover-soft-deleted')
+            ->expectsOutputToContain('Error processing Widget')
+            ->assertFailed()
+            ->run();
+
+        $this->assertDatabaseCount('recycle_bin_items', 2);
+        $this->assertDatabaseHas('recycle_bin_items', ['model_type' => Post::class]);
+    }
+
+    public function test_it_exits_successfully_when_no_model_fails()
+    {
+        $this->discoverWorkbenchModels();
+
+        $this->softDeleteWithoutTracking(PostFactory::new()->times(2)->create());
+
+        $this->artisan('revive:discover-soft-deleted')
+            ->doesntExpectOutputToContain('Error processing')
+            ->assertExitCode(0)
+            ->run();
+    }
+
+    // --- Verbose breakdown ---
+
+    public function test_verbose_breakdown_lists_counts_per_model_by_short_name()
+    {
+        $this->discoverWorkbenchModels();
+
+        PostFactory::new()->create()->delete();
+        $this->softDeleteWithoutTracking(PostFactory::new()->times(2)->create());
+
+        $this->artisan('revive:discover-soft-deleted', ['-v' => true])
+            ->expectsOutputToContain('Detailed breakdown')
+            ->expectsOutputToContain('• Post: 2 discovered, 1 already tracked')
+            ->doesntExpectOutputToContain('Workbench\\App\\Models\\Post:')
+            ->assertSuccessful()
+            ->run();
+    }
+
+    public function test_verbose_breakdown_lists_an_error_line_for_a_failed_model()
+    {
+        $this->discoverWorkbenchModels(['Workbench\\App\\Domain\\Models\\', 'Workbench\\App\\Models\\']);
+
+        $this->artisan('revive:discover-soft-deleted', ['-v' => true])
+            ->expectsOutputToContain('• Widget: Error - ')
+            ->expectsOutputToContain('• Post: 0 discovered, 0 already tracked')
+            ->assertFailed()
             ->run();
     }
 }

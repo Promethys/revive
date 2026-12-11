@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Promethys\Revive\Models\RecycleBinItem;
 use Promethys\Revive\RevivePlugin;
+use Promethys\Revive\Tests\Fixtures\Models\PostWithBootedHook;
 use Promethys\Revive\Tests\TestCase;
 use Promethys\Revive\Tests\Traits\InteractsWithPanel;
 use Workbench\App\Models\Migration;
@@ -42,6 +43,45 @@ class RecyclableTest extends TestCase
             fn () => Migration::all(),
             fn (\Exception $e) => $e->getMessage() === (Migration::class . ' must use SoftDeletes to be recyclable.')
         );
+    }
+
+    public function test_model_with_its_own_booted_method_still_gets_a_recycle_bin_item_on_delete()
+    {
+        $post = PostWithBootedHook::create(['title' => 'Draft', 'content' => 'Body']);
+
+        $this->assertTrue(PostWithBootedHook::$bootedHookRan);
+
+        $post->delete();
+
+        $this->assertDatabaseHas('recycle_bin_items', [
+            'model_id' => $post->id,
+            'model_type' => $post->getMorphClass(),
+        ]);
+        $this->assertInstanceOf(RecycleBinItem::class, $post->recycleBinItem);
+    }
+
+    public function test_model_with_its_own_booted_method_loses_its_recycle_bin_item_on_restore()
+    {
+        $post = PostWithBootedHook::create(['title' => 'Draft', 'content' => 'Body']);
+        $post->delete();
+
+        $this->assertDatabaseHas('recycle_bin_items', ['model_id' => $post->id, 'model_type' => $post->getMorphClass()]);
+
+        $post->restore();
+
+        $this->assertDatabaseMissing('recycle_bin_items', ['model_id' => $post->id, 'model_type' => $post->getMorphClass()]);
+    }
+
+    public function test_model_with_its_own_booted_method_loses_its_recycle_bin_item_on_force_delete()
+    {
+        $post = PostWithBootedHook::create(['title' => 'Draft', 'content' => 'Body']);
+        $post->delete();
+
+        $this->assertDatabaseHas('recycle_bin_items', ['model_id' => $post->id, 'model_type' => $post->getMorphClass()]);
+
+        $post->forceDelete();
+
+        $this->assertDatabaseMissing('recycle_bin_items', ['model_id' => $post->id, 'model_type' => $post->getMorphClass()]);
     }
 
     public function test_recyclable_model_has_one_polymorphic_recycle_bin_item()

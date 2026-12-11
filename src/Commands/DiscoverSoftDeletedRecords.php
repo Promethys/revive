@@ -47,6 +47,8 @@ class DiscoverSoftDeletedRecords extends Command
             return self::FAILURE;
         }
 
+        $failed = false;
+
         foreach ($models as $modelClass => $modelName) {
             if (! $this->modelUsesSoftDeletes($modelClass)) {
                 $this->warn("⚠️  Model {$modelName} doesn't use SoftDeletes trait. Skipping...");
@@ -58,8 +60,8 @@ class DiscoverSoftDeletedRecords extends Command
                 $this->discoverModelRecords($modelClass, $modelName);
             } catch (\Exception $e) {
                 $this->error("❌ Error processing {$modelName}: " . $e->getMessage());
-
-                continue;
+                $this->modelStats[$modelClass] = ['error' => $e->getMessage()];
+                $failed = true;
             }
         }
 
@@ -67,7 +69,7 @@ class DiscoverSoftDeletedRecords extends Command
 
         $this->displaySummary();
 
-        return self::SUCCESS;
+        return $failed ? self::FAILURE : self::SUCCESS;
     }
 
     /**
@@ -127,11 +129,11 @@ class DiscoverSoftDeletedRecords extends Command
         if ($trashedRecords->isEmpty()) {
             $this->line('   No soft-deleted records found.');
 
-            // $this->modelStats[$modelClass] = [
-            //     'scanned' => 0,
-            //     'discovered' => 0,
-            //     'already_tracked' => 0
-            // ];
+            $this->modelStats[$modelClass] = [
+                'discovered' => 0,
+                'already_tracked' => 0,
+            ];
+
             return;
         } else {
             foreach ($trashedRecords as $record) {
@@ -150,11 +152,10 @@ class DiscoverSoftDeletedRecords extends Command
 
         $this->totalDiscovered += $discoveredCount;
         $this->totalProcessed += $trashedRecords->count();
-        // $this->modelStats[$modelClass] = [
-        //     'scanned' => $totalSoftDeleted,
-        //     'discovered' => $discoveredCount,
-        //     'already_tracked' => $alreadyTrackedCount
-        // ];
+        $this->modelStats[$modelClass] = [
+            'discovered' => $discoveredCount,
+            'already_tracked' => $trashedRecords->count() - $discoveredCount,
+        ];
     }
 
     protected function displaySummary()
@@ -181,9 +182,7 @@ class DiscoverSoftDeletedRecords extends Command
             $this->line('📊 Detailed breakdown:');
 
             foreach ($this->modelStats as $modelClass => $stats) {
-                // FIXME: restore removed `getShortClassName` method
-                // $name = $this->getShortClassName($modelClass);
-                $name = $modelClass;
+                $name = class_basename($modelClass);
 
                 if (isset($stats['error'])) {
                     $this->line("   • {$name}: Error - {$stats['error']}");
@@ -221,9 +220,16 @@ class DiscoverSoftDeletedRecords extends Command
      */
     private function discoverRecord($record)
     {
-        $record->recycleBinItem()->create([
+        $attributes = [
             'state' => $record,
             'deleted_at' => $record->deleted_at,
-        ]);
+        ];
+
+        if ($this->option('with-scope')) {
+            $attributes['deleted_by'] = $record->getDeletedByUser();
+            $attributes['tenant_id'] = $record->getTenantId();
+        }
+
+        $record->recycleBinItem()->create($attributes);
     }
 }

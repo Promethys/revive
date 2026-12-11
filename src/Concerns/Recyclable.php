@@ -16,16 +16,6 @@ trait Recyclable
         if (! method_exists(static::class, 'bootSoftDeletes')) {
             throw new \Exception(static::class . ' must use SoftDeletes to be recyclable.');
         }
-    }
-
-    public function recycleBinItem(): MorphOne
-    {
-        return $this->morphOne(RecycleBinItem::class, 'model');
-    }
-
-    protected static function booted(): void
-    {
-        parent::booted();
 
         static::deleted(function ($model) {
             // avoid creating a RecycleBinItem for a forceDeleted model
@@ -60,6 +50,11 @@ trait Recyclable
 
             Log::info("Restored {$model->getTable()} #{$model->id}");
         });
+    }
+
+    public function recycleBinItem(): MorphOne
+    {
+        return $this->morphOne(RecycleBinItem::class, 'model');
     }
 
     /**
